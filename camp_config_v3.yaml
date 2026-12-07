@@ -121,6 +121,13 @@ workflow:
         - layer: dins
           modes: [editing]
 
+    - id: 'william.brewer@fire.ca.gov'
+      assignments:
+        - layer: buildings
+          modes: [annotation, editing]
+        - layer: dins
+          modes: [editing]
+
     - id: 'michaelhuggins@protonmail.com'
       assignments:
         - layer: buildings
