@@ -121,6 +121,9 @@ def main() -> None:
     saved = read_shift(SHIFT)
     print(f'correction from {SHIFT}, made on {saved["made_on"]}')
     bing = gpd.read_parquet(BING)
+    # *!*! The Bing shapefile gives every point a height of 0. The app's database only takes 2D
+    # *!*! geometry, so the height is dropped before anything else (the IDs hash the 2D shape).
+    bing['geometry'] = shapely.force_2d(bing.geometry.array)
     # *!*! As in the notebook, which measured the correction on valid footprints.
     bing['geometry'] = bing.make_valid()
     print(f'read {len(bing)} Bing footprints from {BING}')
@@ -130,6 +133,8 @@ def main() -> None:
     kinds = shifted.geom_type.value_counts()
     if not set(kinds.index) <= {'Polygon', 'MultiPolygon'}:
         raise ValueError(f'Not only polygons after rounding: {kinds.to_dict()}')
+    if shifted.has_z.any():
+        raise ValueError(f'{shifted.has_z.sum()} footprints still have a Z coordinate')
     shifted['origin'] = 'bing'
     shifted = add_ids_and_h3(shifted)
     if shifted['id'].duplicated().any():

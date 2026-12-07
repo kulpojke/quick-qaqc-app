@@ -4,3 +4,6 @@ __pycache__/
 readme_for_codex.md
 .env
 /tmp/*.parquet
+
+# *!*! Project YAMLs list reviewer emails; keep them out of the public repo and scp them to the server.
+/*_config*.yaml
