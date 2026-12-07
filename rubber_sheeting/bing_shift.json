@@ -1,0 +1,137 @@
+{
+  "note": "Correction of the Bing footprints (data/camp_bing_buildings.parquet) to the 3DEP lidar, measured in rubber_sheeting/coregister_bing.ipynb. Bing lies off the lidar by (dx, dy) m, which depends on where a footprint is. To correct a footprint, move it by (-dx, -dy) in the CRS below, with (x, y) its centroid in that CRS. A seam at northing y lies at the band seam of the band holding y (band middle = floor(y / seam_band) * seam_band + seam_band / 2), or at its fixed seam if that band is not listed. The flight strip of a footprint is the number of seams that lie at or west of its x: 0, 1 or 2. dx = intercepts[flight strip] + slopes[flight strip] * (x - x_ref) / 1000; dy is the same everywhere.",
+  "made_by": "rubber_sheeting/coregister_bing.ipynb",
+  "made_on": "2026-12-07",
+  "pairs": {
+    "pre-fire": 7663,
+    "post-fire": 235
+  },
+  "crs": "EPSG:6339",
+  "x_ref": 620000.0,
+  "seam_band": 500.0,
+  "fixed_seams": [
+    618150.0,
+    621600.0
+  ],
+  "band_seams": [
+    [
+      {
+        "band_y": 4399750.0,
+        "x": 618200.0
+      },
+      {
+        "band_y": 4400250.0,
+        "x": 618100.0
+      },
+      {
+        "band_y": 4400750.0,
+        "x": 618090.0
+      },
+      {
+        "band_y": 4401250.0,
+        "x": 618260.0
+      },
+      {
+        "band_y": 4401750.0,
+        "x": 618350.0
+      },
+      {
+        "band_y": 4402250.0,
+        "x": 618230.0
+      },
+      {
+        "band_y": 4402750.0,
+        "x": 618160.0
+      },
+      {
+        "band_y": 4403250.0,
+        "x": 618100.0
+      },
+      {
+        "band_y": 4403750.0,
+        "x": 618170.0
+      },
+      {
+        "band_y": 4404250.0,
+        "x": 618150.0
+      }
+    ],
+    [
+      {
+        "band_y": 4399250.0,
+        "x": 621360.0
+      },
+      {
+        "band_y": 4399750.0,
+        "x": 621460.0
+      },
+      {
+        "band_y": 4400250.0,
+        "x": 621850.0
+      },
+      {
+        "band_y": 4400750.0,
+        "x": 621720.0
+      },
+      {
+        "band_y": 4401250.0,
+        "x": 621740.0
+      },
+      {
+        "band_y": 4401750.0,
+        "x": 621710.0
+      },
+      {
+        "band_y": 4402250.0,
+        "x": 621570.0
+      },
+      {
+        "band_y": 4402750.0,
+        "x": 621630.0
+      },
+      {
+        "band_y": 4403250.0,
+        "x": 621710.0
+      },
+      {
+        "band_y": 4403750.0,
+        "x": 621570.0
+      },
+      {
+        "band_y": 4404250.0,
+        "x": 621800.0
+      },
+      {
+        "band_y": 4404750.0,
+        "x": 621770.0
+      },
+      {
+        "band_y": 4405250.0,
+        "x": 621600.0
+      },
+      {
+        "band_y": 4405750.0,
+        "x": 621470.0
+      },
+      {
+        "band_y": 4406250.0,
+        "x": 621680.0
+      },
+      {
+        "band_y": 4406750.0,
+        "x": 621570.0
+      }
+    ]
+  ],
+  "intercepts": [
+    0.36732285091277106,
+    -1.5847687402716475,
+    -3.0585614230072187
+  ],
+  "slopes": [
+    0.5280462270252669,
+    0.638029668989307,
+    0.6205083269379182
+  ],
+  "dy": 0.008343556895852089
+}
