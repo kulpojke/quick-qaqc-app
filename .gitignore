@@ -3,6 +3,9 @@ __pycache__/
 .DS_Store
 readme_for_codex.md
 .env
+# *!*! Per-instance env files (run.sh --instance NAME reads .env.NAME) hold passwords too.
+.env.*
+!.env.example
 /tmp/*.parquet
 
 # *!*! Project YAMLs list reviewer emails; keep them out of the public repo and scp them to the server.

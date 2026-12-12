@@ -2,10 +2,26 @@
 # *!*! Update one Compose stack while retaining its database and export storage.
 set -euo pipefail
 
-if [[ $# -lt 1 ]]; then
-    printf 'Usage: %s <project.yaml> [--auto-assign-hex FRAC [N]] [--conf COLUMN LIMIT] [--hex-resolution R] [--manual-assign-hex]\n' "$0" >&2
+usage() {
+    printf 'Usage: %s [--instance NAME] <project.yaml> [--auto-assign-hex FRAC [N]] [--conf COLUMN LIMIT] [--hex-resolution R] [--manual-assign-hex]\n' "$0" >&2
     exit 2
+}
+
+# *!*! Without --instance: the original stack (.env, Compose project damagemap-qaqc).
+# *!*! With --instance NAME: .env.NAME and Compose project damagemap-qaqc-NAME, which
+# *!*! gets its own containers and its own database volume.
+instance=''
+if [[ $# -ge 1 && "$1" == --instance ]]; then
+    [[ $# -ge 2 ]] || usage
+    instance=$2
+    shift 2
+    # *!*! Compose project names allow only lowercase letters, digits, - and _.
+    if [[ ! "$instance" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
+        printf 'Instance name must be lowercase letters, digits, - or _: %s\n' "$instance" >&2
+        exit 2
+    fi
 fi
+[[ $# -ge 1 ]] || usage
 
 # *!*! Resolve the argument before changing directories; callers may be elsewhere.
 project_yaml=$(realpath -- "$1")
@@ -31,8 +47,15 @@ if [[ ! -f "$project_yaml" || ! -r "$project_yaml" ]]; then
 fi
 repo_directory=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 cd -- "$repo_directory"
-if [[ ! -f .env ]]; then
-    printf 'Create %s/.env from .env.example and set the database credentials first.\n' "$repo_directory" >&2
+if [[ -n "$instance" ]]; then
+    env_file=".env.$instance"
+    compose_project="damagemap-qaqc-$instance"
+else
+    env_file='.env'
+    compose_project='damagemap-qaqc'
+fi
+if [[ ! -f "$env_file" ]]; then
+    printf 'Create %s/%s from .env.example and set the database credentials first.\n' "$repo_directory" "$env_file" >&2
     exit 2
 fi
 
@@ -50,15 +73,16 @@ case "$project_yaml" in
         ;;
 esac
 
-# *!*! Always use this checkout's Compose file and .env, without sourcing secrets.
-compose=(docker compose --project-directory "$repo_directory" --env-file "$repo_directory/.env" -f "$repo_directory/compose.yaml")
+# *!*! Always use this checkout's Compose file and the instance's env file, without sourcing secrets.
+# *!*! -p names the stack; damagemap-qaqc is also the name: in compose.yaml, so the default is unchanged.
+compose=(docker compose -p "$compose_project" --project-directory "$repo_directory" --env-file "$repo_directory/$env_file" -f "$repo_directory/compose.yaml")
 "${compose[@]}" config --quiet
 # *!*! Catch incomplete Git deployments before starting a costly image build.
 if [[ ! -f src/api/r2_export.py ]]; then
     printf 'Missing src/api/r2_export.py. Include the new publisher file in your Git commit and pull again.\n' >&2
     exit 2
 fi
-printf 'Updating project from %s\n' "$project_yaml"
+printf 'Updating Compose project %s (%s) from %s\n' "$compose_project" "$env_file" "$project_yaml"
 
 # *!*! Build and validate before changing running services. Docker reuses its cache.
 "${compose[@]}" build app
