@@ -145,8 +145,12 @@ jq -r '.result.config.ingress[] | "  \(.hostname // "(everything else)") -> \(.s
 # *!*! Checks before changing anything.
 jq -e '.result.config.ingress | length > 0 and (last | has("hostname") | not)' <<<"$before" >/dev/null \
     || fail 'the last route is not a catch-all rule without a hostname; edit this tunnel in the dashboard instead.'
-if jq -e --arg host "$APP_HOST" '.result.config.ingress[] | select(.hostname == $host)' <<<"$before" >/dev/null; then
-    fail "$APP_HOST already has a route on this tunnel."
+# *!*! A route for this hostname may be left from an earlier run that stopped later (e.g. at DNS).
+# *!*! Same service: skip step 3 and go on. Different service: a real conflict, so stop.
+existing_service=$(jq -r --arg host "$APP_HOST" \
+    '.result.config.ingress[] | select(.hostname == $host) | .service' <<<"$before")
+if [[ -n "$existing_service" && "$existing_service" != "http://localhost:$APP_PORT" ]]; then
+    fail "$APP_HOST already routes to $existing_service, not http://localhost:$APP_PORT; fix it in the dashboard."
 fi
 
 # *!*! Hostnames that work now. Only these must still work after the change.
@@ -159,54 +163,58 @@ done
 
 # ---------- 3. Add the route and verify ----------
 
-say "3. Add $APP_HOST -> http://localhost:$APP_PORT"
-# *!*! All rules except the last (the catch-all), then the new rule, then the catch-all again.
-# *!*! Everything else in the config is kept as it is: PUT replaces the whole configuration.
-after=$(jq -c --arg host "$APP_HOST" --arg svc "http://localhost:$APP_PORT" \
-    '{config: (.result.config | .ingress = .ingress[:-1] + [{hostname: $host, service: $svc}] + .ingress[-1:])}' \
-    <<<"$before")
-echo 'Routes after the change:'
-jq -r '.config.ingress[] | "  \(.hostname // "(everything else)") -> \(.service)"' <<<"$after"
-echo "If anything goes wrong, this script restores $backup."
-confirm 'Send these routes to Cloudflare?'
+if [[ -n "$existing_service" ]]; then
+    echo "$APP_HOST already routes to $existing_service (left from an earlier run); skipping step 3."
+else
+    say "3. Add $APP_HOST -> http://localhost:$APP_PORT"
+    # *!*! All rules except the last (the catch-all), then the new rule, then the catch-all again.
+    # *!*! Everything else in the config is kept as it is: PUT replaces the whole configuration.
+    after=$(jq -c --arg host "$APP_HOST" --arg svc "http://localhost:$APP_PORT" \
+        '{config: (.result.config | .ingress = .ingress[:-1] + [{hostname: $host, service: $svc}] + .ingress[-1:])}' \
+        <<<"$before")
+    echo 'Routes after the change:'
+    jq -r '.config.ingress[] | "  \(.hostname // "(everything else)") -> \(.service)"' <<<"$after"
+    echo "If anything goes wrong, this script restores $backup."
+    confirm 'Send these routes to Cloudflare?'
 
-restore() {
-    say 'Restoring the saved routes'
-    local result
-    result=$(cf -X PUT "$API/accounts/$ACCOUNT_ID/cfd_tunnel/$TUNNEL_ID/configurations" \
-        --data "$(jq -c '{config: .result.config}' "$backup")")
-    if [[ $(jq -r '.success' <<<"$result") == true ]]; then
-        echo 'Restored. Checking the existing hostnames again:'
-        for host in "${working_hosts[@]}"; do healthy "$host" || true; done
-    else
-        jq '.errors' <<<"$result" >&2
-        echo "Restore FAILED. Restore by hand: in the dashboard, or with a PUT of {config: .result.config} from $backup" >&2
+    restore() {
+        say 'Restoring the saved routes'
+        local result
+        result=$(cf -X PUT "$API/accounts/$ACCOUNT_ID/cfd_tunnel/$TUNNEL_ID/configurations" \
+            --data "$(jq -c '{config: .result.config}' "$backup")")
+        if [[ $(jq -r '.success' <<<"$result") == true ]]; then
+            echo 'Restored. Checking the existing hostnames again:'
+            for host in "${working_hosts[@]}"; do healthy "$host" || true; done
+        else
+            jq '.errors' <<<"$result" >&2
+            echo "Restore FAILED. Restore by hand: in the dashboard, or with a PUT of {config: .result.config} from $backup" >&2
+        fi
+        exit 1
+    }
+
+    put=$(cf -X PUT "$API/accounts/$ACCOUNT_ID/cfd_tunnel/$TUNNEL_ID/configurations" --data "$after")
+    if [[ $(jq -r '.success' <<<"$put") != true ]]; then
+        jq '.errors' <<<"$put" >&2
+        echo 'Cloudflare refused the change.'
+        restore
     fi
-    exit 1
-}
 
-put=$(cf -X PUT "$API/accounts/$ACCOUNT_ID/cfd_tunnel/$TUNNEL_ID/configurations" --data "$after")
-if [[ $(jq -r '.success' <<<"$put") != true ]]; then
-    jq '.errors' <<<"$put" >&2
-    echo 'Cloudflare refused the change.'
-    restore
+    # *!*! Check 1: the live routes are what we sent: same hostnames and services, in the same order.
+    # *!*! Only those two fields are compared, since Cloudflare may fill in defaults for others.
+    routes='[.[] | {hostname, service}]'
+    live=$(cf "$API/accounts/$ACCOUNT_ID/cfd_tunnel/$TUNNEL_ID/configurations")
+    if [[ $(jq -c ".result.config.ingress | $routes" <<<"$live") != $(jq -c ".config.ingress | $routes" <<<"$after") ]]; then
+        echo 'The live routes differ from what was sent.'
+        restore
+    fi
+    echo 'Live routes match.'
+
+    # *!*! Check 2: every hostname that worked before still works.
+    echo 'Checking the existing hostnames after the change:'
+    for host in "${working_hosts[@]}"; do
+        healthy "$host" || { echo "$host stopped working."; restore; }
+    done
 fi
-
-# *!*! Check 1: the live routes are what we sent: same hostnames and services, in the same order.
-# *!*! Only those two fields are compared, since Cloudflare may fill in defaults for others.
-routes='[.[] | {hostname, service}]'
-live=$(cf "$API/accounts/$ACCOUNT_ID/cfd_tunnel/$TUNNEL_ID/configurations")
-if [[ $(jq -c ".result.config.ingress | $routes" <<<"$live") != $(jq -c ".config.ingress | $routes" <<<"$after") ]]; then
-    echo 'The live routes differ from what was sent.'
-    restore
-fi
-echo 'Live routes match.'
-
-# *!*! Check 2: every hostname that worked before still works.
-echo 'Checking the existing hostnames after the change:'
-for host in "${working_hosts[@]}"; do
-    healthy "$host" || { echo "$host stopped working."; restore; }
-done
 
 # ---------- 4. DNS ----------
 

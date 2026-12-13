@@ -20,8 +20,8 @@ commit them: this repository is public.
 
 - A DigitalOcean account with your SSH key on it.
 - For the API way: a Cloudflare **Account API Token** (it starts with
-  `cfat_`). The account owner makes it under Manage Account → Account API
-  Tokens → Create Token → Custom token, with an end date (TTL) and:
+  `cfat_`). The account owner makes it under Access management → Account API
+  tokens → Create Token → Custom token, with an end date (TTL) and:
 
   | Permission | Resources |
   |---|---|
@@ -306,7 +306,7 @@ eligible for cache, Edge TTL from the origin's Cache-Control.
 
 ## 9. Clean up
 
-Delete the setup token (Manage Account → Account API Tokens), or let its end
+Delete the setup token (Access management → Account API tokens), or let its end
 date pass, and run `unset CF_API_TOKEN`.
 
 ## What goes where
