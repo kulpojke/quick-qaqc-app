@@ -201,10 +201,22 @@ else
 
     # *!*! Check 1: the live routes are what we sent: same hostnames and services, in the same order.
     # *!*! Only those two fields are compared, since Cloudflare may fill in defaults for others.
+    # *!*! Cloudflare may serve the old configuration for a few seconds after the PUT, so read it
+    # *!*! up to 5 times, 2 seconds apart, before deciding the change did not take.
     routes='[.[] | {hostname, service}]'
-    live=$(cf "$API/accounts/$ACCOUNT_ID/cfd_tunnel/$TUNNEL_ID/configurations")
-    if [[ $(jq -c ".result.config.ingress | $routes" <<<"$live") != $(jq -c ".config.ingress | $routes" <<<"$after") ]]; then
+    sent=$(jq -c ".config.ingress | $routes" <<<"$after")
+    echo "Cloudflare accepted it as version $(jq -r '.result.version' <<<"$put")."
+    for attempt in 1 2 3 4 5; do
+        live=$(cf "$API/accounts/$ACCOUNT_ID/cfd_tunnel/$TUNNEL_ID/configurations")
+        live_routes=$(jq -c ".result.config.ingress | $routes" <<<"$live")
+        [[ "$live_routes" == "$sent" ]] && break
+        echo "  read $attempt: live is version $(jq -r '.result.version' <<<"$live"), not yet the routes sent"
+        sleep 2
+    done
+    if [[ "$live_routes" != "$sent" ]]; then
         echo 'The live routes differ from what was sent.'
+        echo "  sent: $sent"
+        echo "  live: $live_routes"
         restore
     fi
     echo 'Live routes match.'
